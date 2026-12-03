@@ -28,19 +28,21 @@ struct HookedCCFileUtils : Modify<HookedCCFileUtils, CCFileUtils> {
 
     $override
     unsigned char* getFileData(const char* pszFileName, const char* pszMode, unsigned long* pSize) {
-        auto mode = std::string_view{pszMode};
-        BLAZE_TRACE("getFileData(\"{}\", \"{}\")", pszFileName, pszMode);
-
-        maybeChangeMode(pszFileName, mode);
-
-        if (mode != "rb" && mode != "r" && mode != "rt") {
-            log::warn("Unknown file mode: \"{}\" for file {}", pszMode, pszFileName);
-            return CCFileUtils::getFileData(pszFileName, pszMode, pSize);
-        }
-
         // convert from ACP to UTF-8 if needed
         ToUtf8Maybe utf8{pszFileName};
 
+        auto mode = std::string_view{pszMode};
+        BLAZE_TRACE("getFileData(\"{}\", \"{}\")", utf8.view(), mode);
+
+        maybeChangeMode(utf8.view(), mode);
+
+        if (mode != "rb" && mode != "r" && mode != "rt") {
+            log::warn("Unknown file mode: \"{}\" for file {}", mode, utf8.view());
+            // pass args unchanged, cocos does not want utf8
+            return CCFileUtils::getFileData(pszFileName, pszMode, pSize);
+        }
+
+        // asyncload wants utf8 on the other hand
         auto result = AsyncLoad::getFileDataOwned(utf8.zstr());
         if (!result) {
             log::debug("getFileData({}) failed: {}", utf8.view(), result.unwrapErr());
@@ -53,7 +55,7 @@ struct HookedCCFileUtils : Modify<HookedCCFileUtils, CCFileUtils> {
             buf = transformToText(buf);
         }
 
-        BLAZE_TRACE("getFileData(\"{}\", \"{}\") -> {} bytes", utf8.view(), pszMode, buf.size);
+        BLAZE_TRACE("getFileData(\"{}\", \"{}\") -> {} bytes", utf8.view(), mode, buf.size);
 
         if (pSize) *pSize = buf.size;
 
@@ -84,11 +86,10 @@ struct HookedCCFileUtils : Modify<HookedCCFileUtils, CCFileUtils> {
         return out;
     }
 
-    static void maybeChangeMode(const char* pszFileName, std::string_view& mode) {
+    static void maybeChangeMode(std::string_view path, std::string_view& mode) {
         // for whatever reason, robtop decided to use "r" for binary save files, which is considerably slower and carries risk of corruption,
         // so we rewrite savefiles to use "rb" instead.
 
-        std::string_view path{pszFileName};
         if (mode == "rb" || !path.ends_with(".dat")) return;
 
         auto slash = path.find_last_of("/\\");
@@ -100,7 +101,7 @@ struct HookedCCFileUtils : Modify<HookedCCFileUtils, CCFileUtils> {
         }
 
         if (wrpath == dir) {
-            BLAZE_TRACE("Changing file mode for '{}' to rb", pszFileName);
+            BLAZE_TRACE("Changing file mode for '{}' to rb", path);
             mode = "rb";
         }
     }
