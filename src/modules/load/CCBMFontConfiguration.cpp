@@ -1,6 +1,7 @@
 #include <Geode/Geode.hpp>
 #include <Geode/modify/CCBMFontConfiguration.hpp>
 #include <AsyncLoad/Fonts.hpp>
+#include <util/Encoding.hpp>
 #include "LoadModule.hpp"
 
 using namespace geode::prelude;
@@ -40,7 +41,8 @@ struct HookedCCBMFontConfig : Modify<HookedCCBMFontConfig, CCBMFontConfiguration
     $override
     bool initWithFNTfile(const char* file) {
         // since this is always called on main thread (by us too), use cache
-        auto config = AsyncLoad::loadFont(file, true);
+        ToUtf8Maybe utf8{file};
+        auto config = AsyncLoad::loadFont(utf8.zstr(), true);
         if (!config) return false;
 
         this->moveFieldsFrom(config);

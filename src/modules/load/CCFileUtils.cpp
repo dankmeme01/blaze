@@ -1,6 +1,7 @@
 #include <Geode/Geode.hpp>
 #include <Geode/modify/CCFileUtils.hpp>
 #include <AsyncLoad/FileUtils.hpp>
+#include <util/Encoding.hpp>
 #include <util/macros.hpp>
 #include "LoadModule.hpp"
 
@@ -17,7 +18,12 @@ struct HookedCCFileUtils : Modify<HookedCCFileUtils, CCFileUtils> {
 
     $override
     std::string fullPathForFilename(const char* filename, bool ignoreSuffix) {
-        return AsyncLoad::fullPathForFilename(filename, ignoreSuffix);
+        ToUtf8Maybe utf8{filename};
+        auto output = AsyncLoad::fullPathForFilename(utf8.view(), ignoreSuffix);
+
+        // convert back to CP_ACP, as that's what cocos expects
+        AsyncLoad::ToAcp acp{std::move(output)};
+        return acp.take();
     }
 
     $override
@@ -32,9 +38,12 @@ struct HookedCCFileUtils : Modify<HookedCCFileUtils, CCFileUtils> {
             return CCFileUtils::getFileData(pszFileName, pszMode, pSize);
         }
 
-        auto result = AsyncLoad::getFileDataOwned(pszFileName);
+        // convert from ACP to UTF-8 if needed
+        ToUtf8Maybe utf8{pszFileName};
+
+        auto result = AsyncLoad::getFileDataOwned(utf8.zstr());
         if (!result) {
-            log::debug("getFileData({}) failed: {}", pszFileName, result.unwrapErr());
+            log::debug("getFileData({}) failed: {}", utf8.view(), result.unwrapErr());
             return nullptr;
         }
 
@@ -44,7 +53,7 @@ struct HookedCCFileUtils : Modify<HookedCCFileUtils, CCFileUtils> {
             buf = transformToText(buf);
         }
 
-        BLAZE_TRACE("getFileData(\"{}\", \"{}\") -> {} bytes", pszFileName, pszMode, buf.size);
+        BLAZE_TRACE("getFileData(\"{}\", \"{}\") -> {} bytes", utf8.view(), pszMode, buf.size);
 
         if (pSize) *pSize = buf.size;
 
@@ -86,7 +95,7 @@ struct HookedCCFileUtils : Modify<HookedCCFileUtils, CCFileUtils> {
 
         auto dir = slash == std::string_view::npos ? "" : path.substr(0, slash);
         auto wrpath = std::string{CCFileUtils::get()->getWritablePath()};
-        while (wrpath.ends_with("/") || wrpath.ends_with("\\")) {
+        while (wrpath.ends_with('/') || wrpath.ends_with('\\')) {
             wrpath.pop_back();
         }
 

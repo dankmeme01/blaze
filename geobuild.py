@@ -35,7 +35,7 @@ def main(build: Build):
         build.add_source_dir(f"src/modules/{module}/*.cpp", recursive=True)
 
     build.enable_mod_json_generation("mod.template.json")
-    build.add_geode_dep("dankmeme.async-load-api", ">=v1.0.0")
+    build.add_geode_dep("dankmeme.async-load-api", ">=v1.1.0")
     build.relax_geode_requirement()
 
     if config.platform.is_apple():
