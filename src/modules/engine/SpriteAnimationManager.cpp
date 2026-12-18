@@ -32,8 +32,9 @@ struct CachedAnimations {
     std::vector<std::pair<std::string, CachedAnim>> animations;
 };
 
+static gtl::flat_hash_map<std::string, CachedAnimations> g_cachedAnimations;
+
 static CachedAnimations& getCachedAnimations(ZStringView definition) {
-    static gtl::flat_hash_map<std::string, CachedAnimations> g_cachedAnimations;
     auto it = g_cachedAnimations.find(definition.view());
     if (it != g_cachedAnimations.end()) {
         return it->second;
@@ -243,6 +244,10 @@ class $modify(SpriteAnimationManager) {
         // this simply does nothing in gd
     }
 };
+
+$on_game(TexturesUnloaded) {
+    g_cachedAnimations.clear();
+}
 
 }
 
