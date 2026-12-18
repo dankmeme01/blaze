@@ -1,10 +1,61 @@
-#include <Geode/Geode.hpp>
+#include "CCString.hpp"
+#include <gtl/phmap.hpp>
 #include <Geode/modify/CCString.hpp>
-#include "AlgorithmModule.hpp"
 
 using namespace geode::prelude;
 
 namespace blaze {
+
+static gtl::flat_hash_map<std::string, Ref<CCString>> g_cache;
+
+// small integer cache
+static std::array<Ref<CCString>, 128> g_intCache;
+
+static Ref<CCString> newString(std::string s) {
+    auto out = new CCString();
+    out->m_sString = std::move(s);
+    return Ref<CCString>::adopt(out);
+}
+
+Ref<CCString> ccStringV(std::string_view view) {
+    auto it = g_cache.find(view);
+    if (it != g_cache.end()) {
+        return it->second;
+    }
+
+    auto str = newString(std::string(view));
+    g_cache.emplace_hint(it, std::string{view}, str);
+    return str;
+}
+
+Ref<CCString> ccStringS(std::string&& s) {
+    auto it = g_cache.find(s);
+    if (it != g_cache.end()) {
+        return it->second;
+    }
+
+    auto str = newString(std::move(s));
+    g_cache.emplace_hint(it, std::string{str->m_sString}, str);
+    return str;
+}
+
+Ref<CCString> ccStringInt(int num) {
+    if (num >= 0 && num < g_intCache.size()) {
+        auto& cached = g_intCache[num];
+        if (!cached) {
+            fmt::format_int f{num};
+            cached = ccStringS(f.str());
+        }
+        return cached;
+    }
+
+    fmt::format_int f{num};
+    return ccStringS(f.str());
+}
+
+
+// hooks
+
 
 #ifndef GEODE_IS_IOS
 struct CCStringHook : Modify<CCStringHook, CCString> {
@@ -110,3 +161,4 @@ $execute {
         log::error("Failed to find CCString function to hook");
     }
 }
+
